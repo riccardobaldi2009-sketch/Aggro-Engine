@@ -69,6 +69,17 @@ const int KING_PST[64] = {
     -30,-40,-40,-50,-50,-40,-40,-30    // traversa 8 (penalità: re esposto)
 };
 const int* PST[6]={PAWN_PST,KNIGHT_PST,BISHOP_PST,ROOK_PST,QUEEN_PST,KING_PST};
+static int history[64][64]={0};
+static Move killerMoves[64][2];
+static bool stopSearch=false;
+static long long nodeCount=0;
+static std::chrono::steady_clock::time_point searchStart;
+static int searchTimeLimit=0;
+static bool tempoScaduto(){
+    auto now=std::chrono::steady_clock::now();
+    auto elapsed=std::chrono::duration_cast<std::chrono::milliseconds>(now-searchStart).count();
+    return elapsed>=searchTimeLimit;
+}
 int evaluate(const Board& board){
     int score=0;
     for(int t=0;t<6;t++){
@@ -88,15 +99,6 @@ int evaluate(const Board& board){
         }
     }
     return (board.side == WHITE) ? score : -score;
-}
-static int history[64][64]={0};
-static Move killerMoves[64][2];
-static bool stopSearch=false;
-static long long nodeCount=0;
-static bool tempoScaduto(){
-    auto now=std::chrono::steady_clock::now();
-    auto elapsed=std::chrono::duration_cast<std::chrono::milliseconds>(now-searchStart).count();
-    return elapsed>=searchTimeLimit;
 }
 static int moveScore(const Move& m,const Board& board,int ply){
     int score=0;
@@ -182,8 +184,6 @@ static Move searchBestMoveAtDepth(Board& board,int depth){
     }
     return bestMove; 
 }
-static std::chrono::steady_clock::time_point searchStart;
-static int searchTimeLimit=0;
 Move searchBestMoveTimed(Board& board,int timeMs){
     searchStart=std::chrono::steady_clock::now();
     searchTimeLimit=timeMs;
@@ -212,5 +212,9 @@ Move searchBestMove(Board& board,int depth){
     stopSearch=false;
     nodeCount=0;
     memset(history,0,sizeof(history));
+    for(int i=0;i<64;i++){
+        killerMoves[i][0]={-1,-1,0,0};
+        killerMoves[i][1]={-1,-1,0,0};
+    }
     return searchBestMoveAtDepth(board,depth);
 }

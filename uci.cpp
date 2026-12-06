@@ -94,6 +94,9 @@ static void parseGo(Board& board,const std::string& line){
     }else{
         best=searchBestMove(board,6);
     }
+    std::cout << "bestmove ";
+    printMoveUCI(best);
+    std::cout << "\n" << std::flush;
 }
     
 void uciLoop(Board& board){
