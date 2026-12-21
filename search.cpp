@@ -112,6 +112,36 @@ static int moveScore(const Move& m,const Board& board,int ply){
     score+=std::min(history[m.from][m.to],3000);
     return score;
 }
+static int quiescence(Board& board,int alpha,int beta,int ply){
+    if(stopSearch)return 0;
+    if((nodeCount & 1023)==0&&tempoScaduto()){
+        stopSearch=true;
+        return 0;
+    }
+    nodeCount++;
+    int standPat=evaluate(board);
+    if(standPat>=beta)return beta;
+    if(standPat>alpha)alpha=standPat;
+    std::vector<Move> moves;
+    generateLegalMoves(board,moves);
+    std::vector<std::pair<int,Move>> scoredMoves;
+    scoredMoves.reserve(moves.size());
+    for(const Move& m:moves){
+        if(m.flags&(MOVE_CAPTURE|MOVE_PROMOTION)){
+            scoredMoves.push_back({moveScore(m,board,ply),m});
+        }
+    }
+    std::sort(scoredMoves.begin(),scoredMoves.end(),[](const auto& a,const auto& b){return a.first>b.first;});
+    for(const auto& [sc,m]:scoredMoves){
+        UndoInfo undo;
+        makeMove(board,m,undo);
+        int score=-quiescence(board,-beta,-alpha,ply+1);
+        undoMove(board,m,undo);
+        if(score>=beta)return beta;
+        if(score>alpha)alpha=score;
+    }
+    return alpha;
+}
 int alphaBeta(Board& board,int depth,int alpha,int beta,int ply){
     if(stopSearch)return 0;
     if((nodeCount & 1023)==0&&tempoScaduto()){
@@ -119,7 +149,7 @@ int alphaBeta(Board& board,int depth,int alpha,int beta,int ply){
         return 0;
     }
     nodeCount++;
-    if(depth==0)return evaluate(board);
+    if(depth==0)return quiescence(board,alpha,beta,ply);
     std::vector<Move> moves;
     generateLegalMoves(board,moves);
     if(moves.empty()){
@@ -134,9 +164,14 @@ int alphaBeta(Board& board,int depth,int alpha,int beta,int ply){
     }
     std::sort(scoredMoves.begin(),scoredMoves.end(),[](const auto& a,const auto& b){return a.first>b.first;});
     for(const auto& [sc,m]:scoredMoves){
+        if(stopSearch)return 0;
         UndoInfo undo;
         makeMove(board,m,undo);
-        int score=-alphaBeta(board,depth-1,-beta,-alpha,ply+1);
+        int kingSq=getLSBIndex(board.pieceBitboards[board.side][K]);
+        int attacker=(board.side==WHITE)?BLACK:WHITE;
+        bool givesCheck=isSquareAttacked(board,kingSq,attacker);
+        int newDepth=givesCheck?depth:depth-1;
+        int score=-alphaBeta(board,newDepth,-beta,-alpha,ply+1);
         undoMove(board,m,undo);
         if(score>=beta){
             if(!(m.flags&MOVE_CAPTURE)){
